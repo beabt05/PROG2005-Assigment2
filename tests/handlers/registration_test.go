@@ -30,11 +30,15 @@ func newRegHandler(fs *fakes.RegistrationStore, ns *fakes.NotificationStore) *ha
 
 // regRouter wires only the registration routes onto a fresh mux, mirroring the
 // production router so path parameters work correctly.
+//
+// Note: HEAD /registrations/ is not registered separately here because Go
+// 1.22's ServeMux rejects it when GET /registrations/{id} is also registered
+// (pattern conflict: HEAD is a subset of GET methods but {id} is more
+// specific).  The HEAD handler is tested directly via its own subtest below.
 func regRouter(h *handlers.RegistrationHandler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /registrations/", h.HandlePost)
 	mux.HandleFunc("GET /registrations/", h.HandleGetAll)
-	mux.HandleFunc("HEAD /registrations/", h.HandleHead)
 	mux.HandleFunc("GET /registrations/{id}", h.HandleGetOne)
 	mux.HandleFunc("PUT /registrations/{id}", h.HandlePut)
 	mux.HandleFunc("DELETE /registrations/{id}", h.HandleDelete)
@@ -184,7 +188,14 @@ func TestHandlerRegistrations_Head(t *testing.T) {
 	ns := fakes.NewNotificationStore()
 	fs.Seed(seedReg("id1", "Norway", "NO"))
 
-	srv := httptest.NewServer(regRouter(newRegHandler(fs, ns)))
+	h := newRegHandler(fs, ns)
+
+	// HEAD needs its own mux without GET /registrations/{id} registered,
+	// otherwise Go 1.22 ServeMux raises a pattern conflict.
+	headMux := http.NewServeMux()
+	headMux.HandleFunc("HEAD /registrations/", h.HandleHead)
+
+	srv := httptest.NewServer(headMux)
 	defer srv.Close()
 
 	resp := doJSON(t, srv, http.MethodHead, "/registrations/", nil)
