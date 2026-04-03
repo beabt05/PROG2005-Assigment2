@@ -33,6 +33,7 @@ func main() {
 	regStore := store.NewRegistrationStore(fsClient)
 	notifStore := store.NewNotificationStore(fsClient)
 	cacheStore := store.NewCacheStore(fsClient)
+	authStore := store.NewAuthStore(fsClient)
 
 	upstreamClient := &http.Client{Timeout: 10 * time.Second}
 
@@ -73,8 +74,9 @@ func main() {
 	dashHandler := handlers.NewDashboardHandler(dashSvc)
 	notifHandler := handlers.NewNotificationHandler(notifSvc)
 	statusHandler := handlers.NewStatusHandler(statusSvc)
+	authHandler := handlers.NewAuthHandler(authStore)
 
-	mux := router.New(regHandler, dashHandler, notifHandler, statusHandler)
+	mux := router.New(regHandler, dashHandler, notifHandler, statusHandler, authHandler, authStore)
 
 	addr := ":" + cfg.Port
 	log.Printf("starting envdash on %s (version %s)", addr, cfg.APIVersion)
