@@ -1,0 +1,55 @@
+version: "3.9"
+
+# ---------------------------------------------------------------------------
+# envdash — docker-compose for local development and OpenStack SkyHigh
+#
+# Usage:
+#   docker compose up --build          # build and start
+#   docker compose up -d               # start in background
+#   docker compose logs -f envdash     # follow logs
+#   docker compose down                # stop and remove containers
+#
+# Required before starting:
+#   1. Copy .env.example to .env and fill in the values.
+#   2. Place your Firebase service-account JSON at ./firebase-key.json
+#      (or override FIREBASE_CREDENTIALS_FILE in .env).
+# ---------------------------------------------------------------------------
+
+services:
+  envdash:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: envdash:latest
+    container_name: envdash
+
+    # Load environment variables from .env (gitignored).
+    env_file:
+      - .env
+
+    ports:
+      - "${PORT:-8080}:8080"
+
+    # Mount the Firebase service-account key at the path the app expects.
+    # The file is read-only and never baked into the image.
+    volumes:
+      - type: bind
+        source: ./firebase-key.json
+        target: /secrets/firebase-key.json
+        read_only: true
+
+    # Override the credentials path so config.go picks it up.
+    environment:
+      FIREBASE_CREDENTIALS_FILE: /secrets/firebase-key.json
+
+    # Restart on failure (useful for OpenStack where the VM may boot before
+    # the network is fully available).
+    restart: unless-stopped
+
+    # Basic health check — hits /status/ every 30 seconds.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/status/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
