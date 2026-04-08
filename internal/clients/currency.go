@@ -25,21 +25,15 @@ type currencyAPIResponse struct {
 }
 
 // GetRates fetches exchange rates from baseCurrency to each of targetCurrencies.
+// The Currency API endpoint is: GET /currency/{BASE}
+// which returns all available rates for that base currency.
 func (c *CurrencyClient) GetRates(ctx context.Context, baseCurrency string, targetCurrencies []string) (map[string]float64, error) {
 	if len(targetCurrencies) == 0 {
 		return map[string]float64{}, nil
 	}
 
-	targets := make([]string, len(targetCurrencies))
-	for i, t := range targetCurrencies {
-		targets[i] = "target=" + strings.ToUpper(t)
-	}
-	url := fmt.Sprintf(
-		"%s?base=%s&%s",
-		c.baseURL,
-		strings.ToUpper(baseCurrency),
-		strings.Join(targets, "&"),
-	)
+	// API format: http://129.241.150.113:9090/currency/NOK
+	url := fmt.Sprintf("%s/%s", c.baseURL, strings.ToUpper(baseCurrency))
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -61,6 +55,7 @@ func (c *CurrencyClient) GetRates(ctx context.Context, baseCurrency string, targ
 		return nil, fmt.Errorf("currency: decode response: %w", err)
 	}
 
+	// Filter to only the requested target currencies.
 	result := make(map[string]float64, len(targetCurrencies))
 	for _, t := range targetCurrencies {
 		upper := strings.ToUpper(t)
@@ -68,6 +63,5 @@ func (c *CurrencyClient) GetRates(ctx context.Context, baseCurrency string, targ
 			result[upper] = rate
 		}
 	}
-
 	return result, nil
 }
