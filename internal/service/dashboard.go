@@ -89,6 +89,7 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 	lat := countryInfo.Coordinates[0]
 	lon := countryInfo.Coordinates[1]
 
+	// Fall back to Nominatim geocoding if REST Countries did not return coordinates.
 	needsCoords := f.Temperature || f.Precipitation || f.AirQuality
 	if needsCoords && lat == 0 && lon == 0 && countryInfo.Capital != "" {
 		geo, geoErr := svc.nominatim.GeocodeCapital(ctx, countryInfo.Capital, reg.ISOCode)
@@ -100,6 +101,7 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		}
 	}
 
+	// ── Weather ──────────────────────────────────────────────────────────────
 	var weather clients.WeatherData
 	if f.Temperature || f.Precipitation {
 		weather, err = cache.GetOrFetch(ctx, svc.cacheMgr,
@@ -114,6 +116,7 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		}
 	}
 
+	// ── Air quality ───────────────────────────────────────────────────────────
 	var aq clients.AirQualityData
 	if f.AirQuality {
 		aq, err = cache.GetOrFetch(ctx, svc.cacheMgr,
@@ -128,9 +131,15 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		}
 	}
 
+	// ── Currency ──────────────────────────────────────────────────────────────
+	// Use the country's own currency code as the base (e.g. "NOK" for Norway).
+	// Fall back to the ISO country code if currencies are not returned by REST Countries.
 	var rates map[string]float64
-	if len(f.TargetCurrencies) > 0 && len(countryInfo.Currencies) > 0 {
-		baseCurrency := countryInfo.Currencies[0]
+	if len(f.TargetCurrencies) > 0 {
+		baseCurrency := reg.ISOCode // fallback
+		if len(countryInfo.Currencies) > 0 {
+			baseCurrency = countryInfo.Currencies[0]
+		}
 		rates, err = cache.GetOrFetch(ctx, svc.cacheMgr,
 			cache.CacheKeyCurrency(baseCurrency, f.TargetCurrencies),
 			ttlCurrency,
@@ -143,24 +152,35 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		}
 	}
 
+	// ── Assemble features ─────────────────────────────────────────────────────
 	features := models.DashboardFeatures{}
 
-	if f.Temperature && weather.MeanTemperature != 0 {
+	// Temperature: always populate if enabled (0 is valid — it means 0°C).
+	if f.Temperature {
 		t := weather.MeanTemperature
 		features.Temperature = &t
 	}
 
-	if f.Precipitation && weather.MeanPrecipitation != 0 {
+	// Precipitation: always populate if enabled (0 is valid — it means no rain).
+	if f.Precipitation {
 		p := weather.MeanPrecipitation
 		features.Precipitation = &p
 	}
 
-	if f.AirQuality && (aq.PM25 > 0 || aq.PM10 > 0) {
-		level := DominantAQILevel(aq.PM25, aq.PM10)
-		features.AirQuality = &models.AirQualityReading{
-			PM25:  aq.PM25,
-			PM10:  aq.PM10,
-			Level: level,
+	// Air quality: use sentinel values if no stations found or fetch failed.
+	if f.AirQuality {
+		if !aq.Found || (aq.PM25 == 0 && aq.PM10 == 0) {
+			features.AirQuality = &models.AirQualityReading{
+				PM25:  -1,
+				PM10:  -1,
+				Level: "unknown",
+			}
+		} else {
+			features.AirQuality = &models.AirQualityReading{
+				PM25:  aq.PM25,
+				PM10:  aq.PM10,
+				Level: DominantAQILevel(aq.PM25, aq.PM10),
+			}
 		}
 	}
 
@@ -190,13 +210,21 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		features.TargetCurrencies = rates
 	}
 
+	// ── Build response ────────────────────────────────────────────────────────
+	// Use country name from the API if the registration only stored an ISO code.
+	country := reg.Country
+	if country == "" {
+		country = countryInfo.Name
+	}
+
 	dashResp := models.DashboardResponse{
-		Country:       reg.Country,
+		Country:       country,
 		ISOCode:       reg.ISOCode,
 		Features:      features,
 		LastRetrieval: time.Now().Format(models.TimestampFormat),
 	}
 
+	// Fire lifecycle and threshold webhooks.
 	svc.dispatcher.DispatchLifecycle(reg.ISOCode, models.EventInvoke, reg.ID)
 	go svc.fireThresholdWebhooks(reg.ISOCode, weather, aq)
 
