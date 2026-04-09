@@ -4,11 +4,11 @@ import (
 	"net/http"
 
 	"git.gvk.idi.ntnu.no/course/prog2005/prog2005-2026-workspace/beabt/assignment-2/internal/handlers"
+	"git.gvk.idi.ntnu.no/course/prog2005/prog2005-2026-workspace/beabt/assignment-2/internal/middleware"
 	"git.gvk.idi.ntnu.no/course/prog2005/prog2005-2026-workspace/beabt/assignment-2/internal/store"
 )
 
 // New builds and returns the application HTTP mux.
-// Auth middleware is disabled for now — re-enable before final submission
 // by wrapping the return value with middleware.Auth(authStore, mux).
 func New(
 	reg *handlers.RegistrationHandler,
@@ -18,8 +18,6 @@ func New(
 	auth *handlers.AuthHandler,
 	authStore store.AuthStore,
 ) http.Handler {
-	_ = authStore // reserved for auth middleware re-enable
-
 	mux := http.NewServeMux()
 
 	// Registrations
@@ -45,5 +43,5 @@ func New(
 	mux.HandleFunc("POST /envdash/v1/auth/", auth.HandlePost)
 	mux.HandleFunc("DELETE /envdash/v1/auth/{key}", auth.HandleDelete)
 
-	return mux
+	return middleware.Auth(authStore, mux)
 }
