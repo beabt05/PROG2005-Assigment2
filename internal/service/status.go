@@ -40,10 +40,19 @@ func NewStatusService(
 	}
 }
 
+// probe makes a GET request and returns the HTTP status code.
+// Sets a User-Agent header which is required by Nominatim.
+// Returns 503 if the request fails entirely.
 func probe(client *http.Client, url string) int {
-	resp, err := client.Get(url)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		return 0
+		return http.StatusServiceUnavailable
+	}
+	req.Header.Set("User-Agent", "EnvDash/1.0 (ntnu-prog2005)")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return http.StatusServiceUnavailable
 	}
 	defer resp.Body.Close()
 	return resp.StatusCode
@@ -66,10 +75,10 @@ type StatusResult struct {
 func (s *StatusService) Get(ctx context.Context) StatusResult {
 	result := StatusResult{
 		CountriesAPI: probe(s.httpClient, s.countriesURL+"/all?fields=name"),
-		MeteoAPI:     probe(s.httpClient, s.meteoURL+"/forecast?latitude=0&longitude=0&hourly=temperature_2m"),
-		OpenAQAPI:    probe(s.httpClient, s.openAQURL+"/measurements?limit=1"),
+		MeteoAPI:     probe(s.httpClient, s.meteoURL+"/forecast?latitude=59.91&longitude=10.75&hourly=temperature_2m&forecast_days=1"),
+		OpenAQAPI:    probe(s.httpClient, s.openAQURL+"/parameters"),
 		NominatimAPI: probe(s.httpClient, s.nominatimURL+"/search?q=Oslo&format=json&limit=1"),
-		CurrencyAPI:  probe(s.httpClient, s.currencyURL+"?base=NOK"),
+		CurrencyAPI:  probe(s.httpClient, s.currencyURL+"/NOK"),
 		Version:      s.version,
 		Uptime:       int64(time.Since(s.startTime).Seconds()),
 	}
