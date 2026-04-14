@@ -40,8 +40,9 @@ func (c *OpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (Air
 	// Use measurements endpoint with country bounding box approach.
 	// We fetch recent pm25 and pm10 measurements within a 0.5 degree box.
 	url := fmt.Sprintf(
-		"%s/measurements?coordinates=%f,%f&radius=25000&parameter=pm25&parameter=pm10&limit=100&order_by=datetime&sort=desc",
-		c.baseURL, lat, lon,
+		"%s/locations?bbox=%.4f,%.4f,%.4f,%.4f&limit=10",
+		c.baseURL,
+		lon-0.5, lat-0.5, lon+0.5, lat+0.5,
 	)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
