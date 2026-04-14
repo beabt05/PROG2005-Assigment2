@@ -101,7 +101,7 @@ func TestHandlerStatus_Get_ResponseShape(t *testing.T) {
 }
 
 func TestHandlerStatus_Get_UpstreamsAlive(t *testing.T) {
-	// When all stubs are alive the status codes should be 200.
+	// When FireStore is down the handler returns 500.
 	countriesStub := stubs.CountriesServer(http.StatusOK, `[{"name":{"common":"test"}}]`)
 	defer countriesStub.Close()
 	meteoStub := stubs.MeteoServer(http.StatusOK, `{}`)
