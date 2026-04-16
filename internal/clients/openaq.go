@@ -7,10 +7,11 @@ import (
 	"net/http"
 )
 
-// AirQualityData holds raw aggregated PM readings from nearby stations.
+// AirQualityData holds aggregated PM readings from nearby stations.
 type AirQualityData struct {
-	PM25 float64
-	PM10 float64
+	PM25  float64
+	PM10  float64
+	Found bool
 }
 
 // OpenAQClient fetches air quality data from the OpenAQ v3 API.
@@ -25,49 +26,116 @@ func NewOpenAQClient(baseURL, apiKey string, httpClient *http.Client) *OpenAQCli
 	return &OpenAQClient{baseURL: baseURL, apiKey: apiKey, httpClient: httpClient}
 }
 
-type openAQResponse struct {
+// locationResponse matches the /v3/locations response.
+// We extract sensor IDs and their parameter names from the location.
+type locationResponse struct {
 	Results []struct {
-		Parameter string  `json:"parameter"`
-		Value     float64 `json:"value"`
+		ID      int `json:"id"`
+		Sensors []struct {
+			ID        int `json:"id"`
+			Parameter struct {
+				Name string `json:"name"`
+			} `json:"parameter"`
+		} `json:"sensors"`
 	} `json:"results"`
 }
 
-// GetAirQuality fetches recent PM2.5 and PM10 readings near the given coordinates.
+// latestResponse matches the /v3/locations/{id}/latest response.
+type latestResponse struct {
+	Results []struct {
+		Value     float64 `json:"value"`
+		SensorsID int     `json:"sensorsId"`
+	} `json:"results"`
+}
+
+// GetAirQuality fetches PM2.5 and PM10 readings near the given coordinates.
+// Step 1 - find nearest station within 25 km and map sensor IDs to parameters.
+// Step 2 - get latest measurements and match by sensor ID.
 func (c *OpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (AirQualityData, error) {
-	url := fmt.Sprintf(
-		"%s/measurements?coordinates=%.4f,%.4f&radius=25000&parameter=pm25&parameter=pm10&limit=100&sort=desc",
+
+	// Step 1: Find nearest location within 25 km
+	locURL := fmt.Sprintf(
+		"%s/locations?coordinates=%.4f,%.4f&radius=25000&limit=1",
 		c.baseURL, lat, lon,
 	)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, locURL, nil)
 	if err != nil {
-		return AirQualityData{}, fmt.Errorf("openaq: build request: %w", err)
+		return AirQualityData{}, fmt.Errorf("openaq: build location request: %w", err)
 	}
-
 	if c.apiKey != "" {
 		req.Header.Set("X-API-Key", c.apiKey)
 	}
+	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return AirQualityData{}, fmt.Errorf("openaq: request failed: %w", err)
+		return AirQualityData{}, fmt.Errorf("openaq: location request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return AirQualityData{}, fmt.Errorf("openaq: unexpected status %d", resp.StatusCode)
+		return AirQualityData{}, fmt.Errorf("openaq: locations returned %d", resp.StatusCode)
 	}
 
-	var raw openAQResponse
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		return AirQualityData{}, fmt.Errorf("openaq: decode response: %w", err)
+	var locData locationResponse
+	if err := json.NewDecoder(resp.Body).Decode(&locData); err != nil {
+		return AirQualityData{}, fmt.Errorf("openaq: decode locations: %w", err)
 	}
 
+	if len(locData.Results) == 0 {
+		return AirQualityData{Found: false}, nil
+	}
+
+	location := locData.Results[0]
+
+	// Build a map of sensorID which gives parameter name from the location data
+	sensorParams := make(map[int]string)
+	for _, s := range location.Sensors {
+		sensorParams[s.ID] = s.Parameter.Name
+	}
+
+	// Step 2: Get latest measurements using /locations/{id}/latest
+	latestURL := fmt.Sprintf(
+		"%s/locations/%d/latest",
+		c.baseURL, location.ID,
+	)
+
+	req2, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
+	if err != nil {
+		return AirQualityData{}, fmt.Errorf("openaq: build latest request: %w", err)
+	}
+	if c.apiKey != "" {
+		req2.Header.Set("X-API-Key", c.apiKey)
+	}
+	req2.Header.Set("Accept", "application/json")
+
+	resp2, err := c.httpClient.Do(req2)
+	if err != nil {
+		return AirQualityData{}, fmt.Errorf("openaq: latest request failed: %w", err)
+	}
+	defer resp2.Body.Close()
+
+	if resp2.StatusCode != http.StatusOK {
+		return AirQualityData{}, fmt.Errorf("openaq: latest returned %d", resp2.StatusCode)
+	}
+
+	var latest latestResponse
+	if err := json.NewDecoder(resp2.Body).Decode(&latest); err != nil {
+		return AirQualityData{}, fmt.Errorf("openaq: decode latest: %w", err)
+	}
+
+	if len(latest.Results) == 0 {
+		return AirQualityData{Found: false}, nil
+	}
+
+	// Match sensor IDs to parameter names and aggregate
 	var pm25Sum, pm10Sum float64
 	var pm25Count, pm10Count int
 
-	for _, r := range raw.Results {
-		switch r.Parameter {
+	for _, r := range latest.Results {
+		paramName := sensorParams[r.SensorsID]
+		switch paramName {
 		case "pm25":
 			pm25Sum += r.Value
 			pm25Count++
@@ -77,7 +145,7 @@ func (c *OpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (Air
 		}
 	}
 
-	data := AirQualityData{}
+	data := AirQualityData{Found: true}
 	if pm25Count > 0 {
 		data.PM25 = pm25Sum / float64(pm25Count)
 	}

@@ -67,15 +67,13 @@ func isPublicRoute(r *http.Request) bool {
 	path := r.URL.Path
 	method := r.Method
 
-	// Normalise trailing slash for comparison.
-	normPath := strings.TrimRight(path, "/")
-
-	switch {
-	case normPath == "/status" && method == http.MethodGet:
+	//GET /envdash/v1/status/ is public
+	if method == http.MethodGet && strings.HasSuffix(path, "/status/") {
 		return true
-	case normPath == "/auth" && method == http.MethodPost:
-		return true
-	default:
-		return false
 	}
+	//POST /envdash/v1/auth/ is public
+	if method == http.MethodPost && strings.HasSuffix(path, "/auth/") {
+		return true
+	}
+	return false
 }
