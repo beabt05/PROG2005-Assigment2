@@ -15,12 +15,12 @@ import (
 	"git.gvk.idi.ntnu.no/course/prog2005/prog2005-2026-workspace/beabt/assignment-2/internal/store"
 )
 
-// ---- RegistrationStore fake ------------------------------------------------
+// RegistrationStore fake
 
 // RegistrationStore is an in-memory RegistrationStore.
 type RegistrationStore struct {
 	data map[string]models.Registration
-	// Err, if non-nil, is returned by every method (simulates a DB failure).
+	// Err, if not zero then it is returned by every method to simulates a DB failure.
 	Err error
 }
 
@@ -87,12 +87,13 @@ func (s *RegistrationStore) Seed(r models.Registration) string {
 	return r.ID
 }
 
-// ---- NotificationStore fake ------------------------------------------------
+//  NotificationStore fake
 
 // NotificationStore is an in-memory NotificationStore.
 type NotificationStore struct {
 	data map[string]models.Notification
-	Err  error
+	// Err, if non-nil, is returned by every method to simulate a DB failure.
+	Err error
 }
 
 // NewNotificationStore returns an empty fake store.
@@ -167,12 +168,13 @@ func (s *NotificationStore) Seed(n models.Notification) string {
 	return n.ID
 }
 
-// ---- AuthStore fake --------------------------------------------------------
+// AuthStore fake
 
 // AuthStore is an in-memory AuthStore.
 type AuthStore struct {
 	data map[string]models.AuthKey
-	Err  error
+	// Err, if non-nil, is returned by every method to simulate a DB failure.
+	Err error
 }
 
 // NewAuthStore returns an empty fake auth store.
@@ -217,7 +219,7 @@ func (s *AuthStore) Seed(ak models.AuthKey) {
 	s.data[ak.Key] = ak
 }
 
-// ---- sentinel errors -------------------------------------------------------
+// Sentinel errors
 
 // ErrInternal can be assigned to Err fields to simulate store failures.
 var ErrInternal = errors.New("fake: internal error")

@@ -1,13 +1,15 @@
+// Package service contains business logic for all EnvDash endpoints.
 package service
 
 // aqiBreakpoint maps a pollutant concentration range to an AQI range.
 type aqiBreakpoint struct {
-	cLow  float64
-	cHigh float64
-	iLow  float64
-	iHigh float64
+	cLow  float64 // lower concentration bound
+	cHigh float64 // upper concentration bound
+	iLow  float64 // lower AQI bound
+	iHigh float64 // upper AQI bound
 }
 
+// Breakpoints for PM2.5
 var pm25Breakpoints = []aqiBreakpoint{
 	{0.0, 12.0, 0, 50},
 	{12.1, 35.4, 51, 100},
@@ -18,6 +20,7 @@ var pm25Breakpoints = []aqiBreakpoint{
 	{350.5, 500.4, 401, 500},
 }
 
+// Breakpoints for PM10
 var pm10Breakpoints = []aqiBreakpoint{
 	{0, 54, 0, 50},
 	{55, 154, 51, 100},
@@ -28,6 +31,7 @@ var pm10Breakpoints = []aqiBreakpoint{
 	{505, 604, 401, 500},
 }
 
+// aqiLevels maps AQI upper bounds
 var aqiLevels = []struct {
 	max   float64
 	label string
@@ -40,6 +44,9 @@ var aqiLevels = []struct {
 	{500, "Hazardous"},
 }
 
+// calcAQI converts a pollution level into an AQI number using EPA rules.
+// It finds where the value fits in a table and calculates the AQI from that.
+// If the value is higher than the table allows, it returns 500.
 func calcAQI(concentration float64, breakpoints []aqiBreakpoint) float64 {
 	for _, bp := range breakpoints {
 		if concentration >= bp.cLow && concentration <= bp.cHigh {
@@ -62,12 +69,14 @@ func AQILevel(aqi float64) string {
 	return "Hazardous"
 }
 
-// AQIFromPM25 returns the AQI for a PM2.5 concentration in µg/m³.
+// AQIFromPM25 returns the AQI for a PM2.5 concentration in micrograms per
+// cubicmeter
 func AQIFromPM25(pm25 float64) float64 {
 	return calcAQI(pm25, pm25Breakpoints)
 }
 
-// AQIFromPM10 returns the AQI for a PM10 concentration in µg/m³.
+// AQIFromPM10 returns the AQI for a PM10 concentration in micrograms per
+// cubicmeter.
 func AQIFromPM10(pm10 float64) float64 {
 	return calcAQI(pm10, pm10Breakpoints)
 }

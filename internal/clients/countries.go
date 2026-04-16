@@ -18,12 +18,12 @@ type CountryInfo struct {
 	Name        string
 	Capital     string
 	Currencies  []string
-	Coordinates [2]float64 // [latitude, longitude]
+	Coordinates [2]float64 // latitude, longitude matches latlng order from the API.
 	Population  int64
-	Area        float64 // km²
+	Area        float64 // km^2
 }
 
-// CountriesClient fetches country metadata.
+// CountriesClient fetches country metadata from the REST countries API.
 type CountriesClient struct {
 	baseURL    string
 	httpClient *http.Client
@@ -34,12 +34,14 @@ func NewCountriesClient(baseURL string, httpClient *http.Client) *CountriesClien
 	return &CountriesClient{baseURL: baseURL, httpClient: httpClient}
 }
 
+// countriesAPIResponse is the shape of a single country object returned by the API.
+// Only the fields needed by the dashboard are mapped.
 type countriesAPIResponse struct {
 	Name struct {
 		Common string `json:"common"`
 	} `json:"name"`
 	Capital    []string       `json:"capital"`
-	Currencies map[string]any `json:"currencies"`
+	Currencies map[string]any `json:"currencies"` // key is the ISO 4217 currency code
 	Latlng     []float64      `json:"latlng"`
 	Population int64          `json:"population"`
 	Area       float64        `json:"area"`
@@ -80,14 +82,16 @@ func (c *CountriesClient) GetByISO(ctx context.Context, isoCode string) (Country
 		Area:       r.Area,
 	}
 
+	// Use the first capital city if multiple are returned.
 	if len(r.Capital) > 0 {
 		info.Capital = r.Capital[0]
 	}
-
+	// Extract only the currency codes (keys of the map).
 	for code := range r.Currencies {
 		info.Currencies = append(info.Currencies, code)
 	}
 
+	// latlng is latitude and longitude which store both coordinates.
 	if len(r.Latlng) >= 2 {
 		info.Coordinates = [2]float64{r.Latlng[0], r.Latlng[1]}
 	}

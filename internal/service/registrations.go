@@ -34,7 +34,7 @@ func (svc *RegistrationService) Create(ctx context.Context, req models.Registrat
 		return models.Registration{}, err
 	}
 
-	// Normalise: ensure ISOCode is uppercase.
+	// Ensures ISOCode is uppercase.
 	req.ISOCode = strings.ToUpper(req.ISOCode)
 
 	reg := models.Registration{
@@ -131,7 +131,7 @@ func (svc *RegistrationService) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// - - - Validation - - -
+// Validation
 
 // ValidationError signals a client-side mistake (results in HTTP 400).
 type ValidationError struct {

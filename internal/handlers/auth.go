@@ -23,7 +23,8 @@ func NewAuthHandler(s store.AuthStore) *AuthHandler {
 
 // HandlePost handles POST /auth/
 // Accepts a name + email, generates a new API key, persists it, and returns
-// the key to the caller.  This endpoint is intentionally public.
+// the key to the caller.  This endpoint is intentionally public and no key
+// is required to obtain one.
 func (h *AuthHandler) HandlePost(w http.ResponseWriter, r *http.Request) {
 	var req models.AuthRequest
 	if !utils.DecodeJSON(w, r, &req) {
@@ -52,7 +53,7 @@ func (h *AuthHandler) HandlePost(w http.ResponseWriter, r *http.Request) {
 		Name:      req.Name,
 		Email:     req.Email,
 		CreatedAt: now,
-		Revoked:   false,
+		Revoked:   false, //explicit, Firestore does guarantee zero values on read
 	}
 
 	if err := h.store.Save(r.Context(), ak); err != nil {
@@ -67,8 +68,9 @@ func (h *AuthHandler) HandlePost(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleDelete handles DELETE /auth/{key}
-// Revokes the given API key.  Requires a valid (non-revoked) API key itself
-// via the X-API-Key header (enforced by the auth middleware).
+// Revokes the given API key. Requires a valid (non-revoked) API key itself
+// via the X-API-Key header which is enforced by the auth middleware.
+// Revoking marks the key as inactive without deleting it, preserving an audit trail.
 func (h *AuthHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
 	if key == "" {

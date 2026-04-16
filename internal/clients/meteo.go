@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-// WeatherData holds aggregated weather values for the dashboard.
+// WeatherData holds collect weather values for the dashboard.
 type WeatherData struct {
 	MeanTemperature   float64
 	MeanPrecipitation float64
@@ -31,7 +31,8 @@ type meteoAPIResponse struct {
 	} `json:"hourly"`
 }
 
-// GetWeather fetches hourly forecast data and returns mean temperature and precipitation.
+// GetWeather fetches hourly forecast data and returns mean temperature and precipitation
+// across all forecast entries.
 func (c *MeteoClient) GetWeather(ctx context.Context, lat, lon float64) (WeatherData, error) {
 	url := fmt.Sprintf(
 		"%s/forecast?latitude=%.4f&longitude=%.4f&hourly=temperature_2m,precipitation",
