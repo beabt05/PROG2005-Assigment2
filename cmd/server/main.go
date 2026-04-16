@@ -60,16 +60,16 @@ func main() {
 		Currency:   currencyClient,
 		Dispatcher: dispatcher,
 	})
-	statusSvc := service.NewStatusService(
+	statusSvc := service.NewStatusServiceWithKey(
 		cfg.CountriesAPIURL,
 		cfg.OpenMeteoURL,
 		cfg.OpenAQURL,
 		cfg.NominatimURL,
 		cfg.CurrencyAPIURL,
+		cfg.OpenAQAPIKey,
 		notifStore,
 		cfg.APIVersion,
 	)
-
 	regHandler := handlers.NewRegistrationHandler(regSvc)
 	dashHandler := handlers.NewDashboardHandler(dashSvc)
 	notifHandler := handlers.NewNotificationHandler(notifSvc)

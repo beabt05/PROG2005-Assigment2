@@ -15,6 +15,7 @@ type StatusService struct {
 	openAQURL    string
 	nominatimURL string
 	currencyURL  string
+	openAQKey    string
 	notifStore   store.NotificationStore
 	httpClient   *http.Client
 	startTime    time.Time
@@ -40,15 +41,27 @@ func NewStatusService(
 	}
 }
 
+// NewStatusServiceWithKey creates a StatusService with an OpenAQ API key for probing.
+func NewStatusServiceWithKey(
+	countriesURL, meteoURL, openAQURL, nominatimURL, currencyURL, openAQKey string,
+	notifStore store.NotificationStore,
+	version string,
+) *StatusService {
+	svc := NewStatusService(countriesURL, meteoURL, openAQURL, nominatimURL, currencyURL, notifStore, version)
+	svc.openAQKey = openAQKey
+	return svc
+}
+
 // probe makes a GET request and returns the HTTP status code.
-// Sets a User-Agent header which is required by Nominatim.
-// Returns 503 if the request fails entirely.
-func probe(client *http.Client, url string) int {
+func probe(client *http.Client, url string, headers map[string]string) int {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return http.StatusServiceUnavailable
 	}
 	req.Header.Set("User-Agent", "EnvDash/1.0 (ntnu-prog2005)")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -73,12 +86,18 @@ type StatusResult struct {
 
 // Get probes all upstreams and counts notifications.
 func (s *StatusService) Get(ctx context.Context) StatusResult {
+	// Build OpenAQ headers with API key if available
+	openAQHeaders := map[string]string{}
+	if s.openAQKey != "" {
+		openAQHeaders["X-API-Key"] = s.openAQKey
+	}
+
 	result := StatusResult{
-		CountriesAPI: probe(s.httpClient, s.countriesURL+"/all?fields=name"),
-		MeteoAPI:     probe(s.httpClient, s.meteoURL+"/forecast?latitude=59.91&longitude=10.75&hourly=temperature_2m&forecast_days=1"),
-		OpenAQAPI:    probe(s.httpClient, s.openAQURL+"/parameters"),
-		NominatimAPI: probe(s.httpClient, s.nominatimURL+"/search?q=Oslo&format=json&limit=1"),
-		CurrencyAPI:  probe(s.httpClient, s.currencyURL+"/NOK"),
+		CountriesAPI: probe(s.httpClient, s.countriesURL+"/all?fields=name", nil),
+		MeteoAPI:     probe(s.httpClient, s.meteoURL+"/forecast?latitude=59.91&longitude=10.75&hourly=temperature_2m&forecast_days=1", nil),
+		OpenAQAPI:    probe(s.httpClient, s.openAQURL+"/parameters", openAQHeaders),
+		NominatimAPI: probe(s.httpClient, s.nominatimURL+"/search?q=Oslo&format=json&limit=1", nil),
+		CurrencyAPI:  probe(s.httpClient, s.currencyURL+"/NOK", nil),
 		Version:      s.version,
 		Uptime:       int64(time.Since(s.startTime).Seconds()),
 	}

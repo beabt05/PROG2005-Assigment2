@@ -117,13 +117,24 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 	}
 
 	// ── Air quality ───────────────────────────────────────────────────────────
+	aqLat, aqLon := lat, lon
+	if countryInfo.Capital != "" {
+		capitalGeo, geoErr := svc.nominatim.GeocodeCapital(
+			ctx, countryInfo.Capital, reg.ISOCode,
+		)
+		if geoErr == nil {
+			aqLat = capitalGeo.Lat
+			aqLon = capitalGeo.Lon
+		}
+	}
+
 	var aq clients.AirQualityData
 	if f.AirQuality {
 		aq, err = cache.GetOrFetch(ctx, svc.cacheMgr,
 			cache.CacheKeyAirQuality(reg.ISOCode),
 			ttlAirQuality,
 			func() (clients.AirQualityData, error) {
-				return svc.openaq.GetAirQuality(ctx, lat, lon)
+				return svc.openaq.GetAirQuality(ctx, aqLat, aqLon)
 			},
 		)
 		if err != nil {
