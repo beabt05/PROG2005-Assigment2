@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-// AirQualityData holds aggregated PM readings from nearby stations.
+// AirQualityData holds collected PM readings from nearby stations.
 type AirQualityData struct {
 	PM25  float64
 	PM10  float64
@@ -49,11 +49,14 @@ type latestResponse struct {
 }
 
 // GetAirQuality fetches PM2.5 and PM10 readings near the given coordinates.
-// Step 1 - find nearest station within 25 km and map sensor IDs to parameters.
-// Step 2 - get latest measurements and match by sensor ID.
+// First is to find nearest station within 25 km and map sensor IDs to parameters.
+// Second, it has to get latest measurements and match by sensor ID.
+
+// Returns Found=false (not an error) when no station exists within the radius.
+// The spec requires a maximum radius of 50 km; OpenAQ v3 enforces a hard limit of 25 km.
 func (c *OpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (AirQualityData, error) {
 
-	// Step 1: Find nearest location within 25 km
+	// First step is to find nearest location within 25 km:
 	locURL := fmt.Sprintf(
 		"%s/locations?coordinates=%.4f,%.4f&radius=25000&limit=1",
 		c.baseURL, lat, lon,
@@ -84,18 +87,20 @@ func (c *OpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (Air
 	}
 
 	if len(locData.Results) == 0 {
+		// No stations found within radius then caller uses sentinel values.
 		return AirQualityData{Found: false}, nil
 	}
 
 	location := locData.Results[0]
 
 	// Build a map of sensorID which gives parameter name from the location data
+	// This is needed because /latest only returns sensorsId and value, not parameter names.
 	sensorParams := make(map[int]string)
 	for _, s := range location.Sensors {
 		sensorParams[s.ID] = s.Parameter.Name
 	}
 
-	// Step 2: Get latest measurements using /locations/{id}/latest
+	// Second step is to get latest measurements using /locations/{id}/latest:
 	latestURL := fmt.Sprintf(
 		"%s/locations/%d/latest",
 		c.baseURL, location.ID,

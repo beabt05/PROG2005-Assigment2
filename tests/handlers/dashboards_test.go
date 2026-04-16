@@ -18,7 +18,7 @@ import (
 	"git.gvk.idi.ntnu.no/course/prog2005/prog2005-2026-workspace/beabt/assignment-2/tests/stubs"
 )
 
-// ---- Upstream stub fixtures ------------------------------------------------
+// Upstream stub fixtures
 
 // countriesBody is the minimal shape CountriesClient.GetByISO expects.
 // Declared as a package-level var so it is shared across dashboard tests.
@@ -40,6 +40,9 @@ var meteoBody = map[string]any{
 	},
 }
 
+// openAQBody uses the old parameter/value shape accepted by the stub.
+// The real OpenAQ client uses the two-step locations+latest approach,
+// but the stub just needs to return something decodable.
 var openAQBody = map[string]any{
 	"results": []map[string]any{
 		{"parameter": "pm25", "value": 10.0},
@@ -64,7 +67,7 @@ func repeat(v float64, n int) []float64 {
 	return s
 }
 
-// ---- In-memory cache store for tests ---------------------------------------
+// In-memory cache store for tests
 
 // memCacheStore is a trivial in-memory CacheStore that never expires entries.
 // It satisfies store.CacheStore and makes the cache transparent in tests.
@@ -93,7 +96,7 @@ func (m *memCacheStore) PurgeOlderThan(_ context.Context, _ time.Duration) error
 	return nil
 }
 
-// ---- Dashboard handler builder ---------------------------------------------
+// Dashboard handler builder
 
 // dashboardHandlerWithStubs builds a DashboardHandler wired to stub HTTP
 // servers for all five upstream APIs.
@@ -155,7 +158,7 @@ func dashRouter(h *handlers.DashboardHandler) http.Handler {
 	return mux
 }
 
-// ---- Tests -----------------------------------------------------------------
+// Tests
 
 func TestHandlerDashboard_GetOne_NotFound(t *testing.T) {
 	fs := fakes.NewRegistrationStore()
@@ -238,7 +241,7 @@ func TestHandlerDashboard_GetOne_AllFeatures(t *testing.T) {
 
 func TestHandlerDashboard_GetOne_PartialFeatures(t *testing.T) {
 	// Only capital and population enabled — temperature/AQ should be absent
-	// because pointer fields with omitempty will be nil.
+	// because pointer fields with omitempty will be zero.
 	fs := fakes.NewRegistrationStore()
 	ns := fakes.NewNotificationStore()
 
@@ -280,7 +283,7 @@ func TestHandlerDashboard_GetOne_PartialFeatures(t *testing.T) {
 }
 
 func TestHandlerDashboard_GetOne_CountriesAPIDown(t *testing.T) {
-	// When the countries API returns 500 the handler still returns 200 —
+	// When the countries API returns 500 the handler still returns 200
 	// upstream errors become missing fields, not 5xx responses.
 	fs := fakes.NewRegistrationStore()
 	ns := fakes.NewNotificationStore()

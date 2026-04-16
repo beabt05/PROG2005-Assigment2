@@ -12,6 +12,8 @@ import (
 	"git.gvk.idi.ntnu.no/course/prog2005/prog2005-2026-workspace/beabt/assignment-2/internal/webhooks"
 )
 
+// Cache TTLs for each upstream data type.
+// Chosen to balance freshness against unnecessary API calls.
 const (
 	ttlCountry    = 24 * time.Hour
 	ttlWeather    = 1 * time.Hour
@@ -19,7 +21,8 @@ const (
 	ttlCurrency   = 2 * time.Hour
 )
 
-// DashboardService assembles dashboard responses.
+// DashboardService assembles dashboard responses by fetching live data
+// from upstream APIs and caching results in Firestore.
 type DashboardService struct {
 	regStore   store.RegistrationStore
 	notifStore store.NotificationStore
@@ -33,6 +36,7 @@ type DashboardService struct {
 }
 
 // DashboardDeps bundles all dependencies for the constructor.
+// Using a struct avoids a long positional argument list.
 type DashboardDeps struct {
 	RegStore   store.RegistrationStore
 	NotifStore store.NotificationStore
@@ -61,6 +65,9 @@ func NewDashboardService(d DashboardDeps) *DashboardService {
 }
 
 // Get assembles a full dashboard response for the given registration ID.
+// Each upstream API is called only when its feature flag is enabled,
+// and all results are cached to minimise repeated outbound calls.
+
 func (svc *DashboardService) Get(ctx context.Context, id string) (models.DashboardResponse, error) {
 	reg, err := svc.regStore.Get(ctx, id)
 	if err != nil {
@@ -69,6 +76,7 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 
 	f := reg.Features
 
+	// Only fetch country data when at least one feature needs it.
 	needsCountry := f.Capital || f.Coordinates || f.Population || f.Area ||
 		len(f.TargetCurrencies) > 0 || f.Temperature || f.Precipitation || f.AirQuality
 
@@ -101,7 +109,7 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		}
 	}
 
-	// ── Weather ──────────────────────────────────────────────────────────────
+	// Weather
 	var weather clients.WeatherData
 	if f.Temperature || f.Precipitation {
 		weather, err = cache.GetOrFetch(ctx, svc.cacheMgr,
@@ -116,7 +124,9 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		}
 	}
 
-	// ── Air quality ───────────────────────────────────────────────────────────
+	// Air quality
+	// Use capital city coordinates for the OpenAQ query capitals have more
+	// active monitoring stations than country centroids.
 	aqLat, aqLon := lat, lon
 	if countryInfo.Capital != "" {
 		capitalGeo, geoErr := svc.nominatim.GeocodeCapital(
@@ -142,7 +152,7 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		}
 	}
 
-	// ── Currency ──────────────────────────────────────────────────────────────
+	// Currency
 	// Use the country's own currency code as the base (e.g. "NOK" for Norway).
 	// Fall back to the ISO country code if currencies are not returned by REST Countries.
 	var rates map[string]float64
@@ -163,16 +173,16 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		}
 	}
 
-	// ── Assemble features ─────────────────────────────────────────────────────
+	//  Assemble features
 	features := models.DashboardFeatures{}
 
-	// Temperature: always populate if enabled (0 is valid — it means 0°C).
+	// Temperature: always populate if enabled (0 is valid it means 0°C).
 	if f.Temperature {
 		t := weather.MeanTemperature
 		features.Temperature = &t
 	}
 
-	// Precipitation: always populate if enabled (0 is valid — it means no rain).
+	// Precipitation: always populate if enabled (0 is valid it means no rain).
 	if f.Precipitation {
 		p := weather.MeanPrecipitation
 		features.Precipitation = &p
@@ -221,7 +231,7 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 		features.TargetCurrencies = rates
 	}
 
-	// ── Build response ────────────────────────────────────────────────────────
+	// Build response
 	// Use country name from the API if the registration only stored an ISO code.
 	country := reg.Country
 	if country == "" {
@@ -243,6 +253,9 @@ func (svc *DashboardService) Get(ctx context.Context, id string) (models.Dashboa
 }
 
 // fireThresholdWebhooks evaluates THRESHOLD conditions after a dashboard is built.
+// Runs in a goroutine so it does not delay the HTTP response.
+// Uses context.Background() because the original request context may have
+// been cancelled by the time this runs.
 func (svc *DashboardService) fireThresholdWebhooks(isoCode string, weather clients.WeatherData, aq clients.AirQualityData) {
 	ctx := context.Background()
 
@@ -251,7 +264,7 @@ func (svc *DashboardService) fireThresholdWebhooks(isoCode string, weather clien
 		log.Printf("threshold dispatch: failed to load notifications for %s: %v", isoCode, err)
 		return
 	}
-
+	// Build the measured values map for threshold evaluation.
 	measured := map[string]float64{
 		"temperature":   weather.MeanTemperature,
 		"precipitation": weather.MeanPrecipitation,

@@ -52,7 +52,7 @@ func seedThresholdNotif(id string) models.Notification {
 	}
 }
 
-// ---- POST /notifications/ --------------------------------------------------
+// POST /notifications/
 
 func TestHandlerNotifications_Post(t *testing.T) {
 	validReq := models.NotificationRequest{
@@ -185,7 +185,7 @@ func TestHandlerNotifications_Post(t *testing.T) {
 	}
 }
 
-// ---- GET /notifications/ ---------------------------------------------------
+// GET /notifications/
 
 func TestHandlerNotifications_GetAll(t *testing.T) {
 	cases := []struct {
@@ -236,7 +236,7 @@ func TestHandlerNotifications_GetAll(t *testing.T) {
 	}
 }
 
-// ---- GET /notifications/{id} -----------------------------------------------
+// GET /notifications/{id}
 
 func TestHandlerNotifications_GetOne(t *testing.T) {
 	cases := []struct {
@@ -277,7 +277,7 @@ func TestHandlerNotifications_GetOne(t *testing.T) {
 	}
 }
 
-// ---- DELETE /notifications/{id} --------------------------------------------
+// DELETE /notifications/{id}
 
 func TestHandlerNotifications_Delete(t *testing.T) {
 	cases := []struct {
@@ -318,7 +318,7 @@ func TestHandlerNotifications_Delete(t *testing.T) {
 	}
 }
 
-// ---- Store error propagation -----------------------------------------------
+//  Store error propagation
 
 func TestHandlerNotifications_StoreError(t *testing.T) {
 	ns := fakes.NewNotificationStore()
@@ -332,7 +332,7 @@ func TestHandlerNotifications_StoreError(t *testing.T) {
 	assertStatus(t, resp, http.StatusInternalServerError)
 }
 
-// ---- Response shape --------------------------------------------------------
+// Response shape
 
 func TestHandlerNotifications_PostResponseShape(t *testing.T) {
 	ns := fakes.NewNotificationStore()
@@ -363,7 +363,7 @@ func TestHandlerNotifications_PostResponseShape(t *testing.T) {
 	}
 }
 
-// ---- Threshold notification response shape ---------------------------------
+// Threshold notification response shape
 
 func TestHandlerNotifications_ThresholdShape(t *testing.T) {
 	ns := fakes.NewNotificationStore()
